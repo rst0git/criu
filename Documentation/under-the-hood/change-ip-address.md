@@ -36,6 +36,28 @@ int cr_plugin_update_inetsk(uint32_t family, uint32_t state, uint32_t *src_ip, u
 
 By modifying `src_ip` and `dst_ip` within the plugin, you can redirect sockets to new addresses as they are being recreated.
 
+### inet-remap plugin
+
+Build the plugin with `make inet-remap_plugin` and install it with
+`make install-inet-remap_plugin`, or pass its directory to CRIU with
+`--libdir`. Supply one `inet-remap.map=OLD,NEW` plugin option per address.
+A runtime restoring two communicating Pods can pass the same
+capture-to-restore address map to both CRIU invocations.
+
+```sh
+criu restore --tcp-established --plugin-option=inet-remap.map=192.0.2.1,192.0.2.11 \
+    --plugin-option=inet-remap.map=192.0.2.2,192.0.2.12
+```
+
+RPC callers can supply the same strings in `criu_opts.plugin_options`.
+The plugin translates both local and peer INET addresses on restore. Each
+saved address is looked up once, so swaps work. It accepts exact IPv4 and
+native IPv6 addresses and applies IPv4 mappings to IPv4-mapped IPv6 sockets.
+The destination must belong to the same address family. Wildcard binds retain
+their meaning. Configure addresses and routes in the destination namespace
+before restore. Uncoordinated peers and addresses cached in application
+memory require separate handling.
+
 ## Summary of Options
 
 | Scenario | Recommendation | CRIU Flag / Tool |
@@ -43,4 +65,4 @@ By modifying `src_ip` and `dst_ip` within the plugin, you can redirect sockets t
 | **Old IP not on new host** | Remap local binding | `CRIT` or `UPDATE_INETSK` plugin |
 | **In-Flight Connection** | Ignore | `--skip-in-flight` |
 | **Established Connection** | Terminate gracefully | `--tcp-close` |
-| **Established Connection** | Maintain (requires NAT) | `--tcp-established` + remapping |
+| **Established Connection** | Maintain with coordinated peer remapping or NAT | `--tcp-established` + remapping |

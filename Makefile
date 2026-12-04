@@ -175,7 +175,7 @@ HOSTCFLAGS		+= $(WARNINGS) $(DEFINES) -iquote include/
 export AFLAGS CFLAGS USERCLFAGS HOSTCFLAGS
 
 # Default target
-all: criu lib crit cuda_plugin
+all: criu lib crit cuda_plugin inet-remap_plugin
 .PHONY: all
 
 #
@@ -273,6 +273,7 @@ criu-deps	+= $(SOCCR_A)
 criu/Makefile: ;
 criu/Makefile.packages: ;
 criu/Makefile.crtools: ;
+criu/include/criu-plugin.h: ;
 criu/%: $(criu-deps) .FORCE
 	$(Q) $(MAKE) $(build)=criu $@
 criu: $(criu-deps)
@@ -305,6 +306,10 @@ clean mrproper:
 	$(Q) $(MAKE) $(build)=compel/plugins $@
 .PHONY: clean mrproper
 
+clean-inet-remap_plugin:
+	$(Q) $(RM) plugins/inet-remap/inet-remap.so
+.PHONY: clean-inet-remap_plugin
+
 clean-amdgpu_plugin:
 	$(Q) $(MAKE) -C plugins/amdgpu clean
 .PHONY: clean-amdgpu_plugin
@@ -320,9 +325,9 @@ clean-top:
 	$(Q) $(RM) .gitid
 .PHONY: clean-top
 
-clean: clean-top clean-amdgpu_plugin clean-cuda_plugin
+clean: clean-top clean-amdgpu_plugin clean-cuda_plugin clean-inet-remap_plugin
 
-mrproper-top: clean-top clean-amdgpu_plugin clean-cuda_plugin
+mrproper-top: clean-top clean-amdgpu_plugin clean-cuda_plugin clean-inet-remap_plugin
 	$(Q) $(RM) $(CONFIG_HEADER)
 	$(Q) $(RM) $(VERSION_HEADER)
 	$(Q) $(RM) $(COMPEL_VERSION_HEADER)
@@ -349,6 +354,13 @@ zdtm: all
 test: zdtm
 	$(Q) $(MAKE) -C test
 .PHONY: test
+
+inet-remap_plugin: plugins/inet-remap/inet-remap.so
+.PHONY: inet-remap_plugin
+
+plugins/inet-remap/inet-remap.so: plugins/inet-remap/inet-remap.c criu/include/criu-plugin.h
+	$(call msg-gen, $@)
+	$(Q) $(CC) $(CPPFLAGS) -Wall -Werror -fPIC -shared -iquote criu/include -o $@ $<
 
 amdgpu_plugin: criu
 	$(Q) $(MAKE) -C plugins/amdgpu all
@@ -444,6 +456,7 @@ help:
 	@echo '      lint            - Run code linters'
 	@echo '      indent          - Indent C code'
 	@echo '      amdgpu_plugin   - Make AMD GPU plugin'
+	@echo '      inet-remap_plugin - Make the INET address remapping plugin'
 	@echo '      cuda_plugin     - Make NVIDIA CUDA plugin'
 .PHONY: help
 
