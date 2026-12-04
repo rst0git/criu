@@ -36,6 +36,7 @@
 #include "cgroup-props.h"
 #include "action-scripts.h"
 #include "sockets.h"
+#include "sk-inet.h"
 #include "irmap.h"
 #include "kerndat.h"
 #include "proc_parse.h"
@@ -489,6 +490,13 @@ static int setup_opts_from_req(int sk, CriuOpts *req)
 
 	if (req->has_tcp_skip_in_flight)
 		opts.tcp_skip_in_flight = req->tcp_skip_in_flight;
+
+	for (i = 0; i < req->n_tcp_preserve_between; i++)
+		if (add_tcp_restore_rule(req->tcp_preserve_between[i], true))
+			return -1;
+	for (i = 0; i < req->n_tcp_close_between; i++)
+		if (add_tcp_restore_rule(req->tcp_close_between[i], false))
+			return -1;
 
 	if (req->has_tcp_close)
 		opts.tcp_close = req->tcp_close;
@@ -1334,6 +1342,9 @@ static int handle_feature_check(int sk, CriuReq *msg)
 			feat.mem_compression = true;
 #endif
 		}
+
+		feat.has_tcp_restore_rules = msg->features->has_tcp_restore_rules;
+		feat.tcp_restore_rules = msg->features->tcp_restore_rules;
 
 		resp.features = &feat;
 		resp.type = msg->type;

@@ -461,9 +461,10 @@ int restore_one_tcp(int fd, struct inet_sk_info *ii)
 
 	pr_info("Restoring TCP connection\n");
 
-	if (opts.tcp_close) {
+	if (ii->disconnect) {
 		if (shutdown(fd, SHUT_RDWR) && errno != ENOTCONN) {
 			pr_perror("Unable to shutdown the socket id %x ino %x", ii->ie->id, ii->ie->ino);
+			return -1;
 		}
 		return 0;
 	}
@@ -503,7 +504,8 @@ void rst_unlock_tcp_connections(void)
 {
 	struct inet_sk_info *ii;
 
-	if (opts.tcp_close)
+	/* An established dump also locked connections disconnected only at restore. */
+	if (opts.tcp_closed_at_dump)
 		return;
 
 	/* Network will be unlocked by network-unlock scripts */

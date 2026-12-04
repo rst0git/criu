@@ -66,8 +66,15 @@ struct inet_sk_info {
 	 * repair-off the socket at the very end.
 	 */
 	int sk_fd;
+	bool disconnect;
+	/* Source firewall rules are keyed on the addresses before plugin remapping. */
+	u32 locked_src[4], locked_dst[4];
 	struct list_head rlist;
 };
+
+int add_tcp_restore_rule(const char *pair, bool preserve);
+int validate_tcp_restore_rules(void);
+void free_tcp_restore_rules(void);
 
 extern int inet_bind(int sk, struct inet_sk_info *);
 extern int inet_connect(int sk, struct inet_sk_info *);
@@ -95,6 +102,8 @@ extern int restore_one_tcp(int sk, struct inet_sk_info *si);
 extern int dump_tcp_opts(int sk, TcpOptsEntry *toe);
 extern int restore_tcp_opts(int sk, TcpOptsEntry *toe);
 
+#define SK_PRESERVE_BETWEEN "tcp-preserve-between"
+#define SK_CLOSE_BETWEEN    "tcp-close-between"
 #define SK_EST_PARAM	  "tcp-established"
 #define SK_INFLIGHT_PARAM "skip-in-flight"
 #define SK_CLOSE_PARAM	  "tcp-close"

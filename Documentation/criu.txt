@@ -749,6 +749,22 @@ The 'mode' may be one of the following:
 *--tcp-close*::
     Restore connected TCP sockets in closed state.
 
+*--tcp-preserve-between* 'A,B'::
+    With *--tcp-close*, restore established TCP sockets between A and B
+    with their saved queues and connection state. Other connected TCP
+    sockets come back disconnected. Dump with *--tcp-established* first.
+
+*--tcp-close-between* 'A,B'::
+    With *--tcp-established*, restore matching established TCP sockets
+    disconnected. Other connected TCP sockets use the usual restore path.
+
+Both restore options accept numeric IPv4 or IPv6 addresses in either order.
+An optional port narrows an endpoint, e.g. '192.0.2.1:8000,192.0.2.2'
+or '[2001:db8::1]:8000,[2001:db8::2]:4000'. Repeat the same option to
+match additional pairs. Addresses refer to the checkpoint, before any
+restore plugin remaps them. The restored application retains its file
+descriptors for disconnected sockets.
+
 *--veth-pair* __IN__**=**__OUT__::
     Correspondence between outside and inside names of veth devices.
 

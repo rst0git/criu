@@ -467,6 +467,7 @@ ruff:
 		test/zdtm/extmem_provider.py \
 		test/inhfd/*.py \
 		test/others/rpc/config_file.py \
+		test/others/tcp/selective.py \
 		test/others/action-script/check_actions.py \
 		test/others/pycriu/*.py \
 		lib/pycriu/criu.py \

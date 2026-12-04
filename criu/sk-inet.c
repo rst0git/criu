@@ -742,12 +742,162 @@ static inline int tcp_connection(InetSkEntry *ie)
 	return (ie->proto == IPPROTO_TCP && ie->dst_port);
 }
 
+struct tcp_endpoint {
+	struct in6_addr addr;
+	unsigned int port;
+};
+
+struct tcp_restore_rule {
+	struct list_head node;
+	struct tcp_endpoint ends[2];
+	bool preserve;
+};
+
+static void map_v4(struct in6_addr *addr, const void *v4)
+{
+	*addr = (struct in6_addr)IN6ADDR_ANY_INIT;
+	addr->s6_addr[10] = addr->s6_addr[11] = 0xff;
+	memcpy(&addr->s6_addr[12], v4, sizeof(struct in_addr));
+}
+
+static int parse_endpoint(char *text, struct tcp_endpoint *end)
+{
+	struct in_addr v4;
+	char *port = NULL;
+
+	if (*text == '[') {
+		char *bracket = strchr(++text, ']');
+
+		if (!bracket || bracket[1] != ':')
+			return -1;
+		*bracket = 0;
+		port = bracket + 2;
+		if (inet_pton(AF_INET6, text, &end->addr) != 1)
+			return -1;
+	} else if (inet_pton(AF_INET6, text, &end->addr) != 1) {
+		port = strchr(text, ':');
+		if (port)
+			*port++ = 0;
+		if (inet_pton(AF_INET, text, &v4) != 1)
+			return -1;
+		map_v4(&end->addr, &v4);
+	}
+
+	if (port) {
+		unsigned long value;
+
+		if (!*port || port[strspn(port, "0123456789")])
+			return -1;
+		value = strtoul(port, NULL, 10);
+
+		if (!value || value > UINT16_MAX)
+			return -1;
+		end->port = value;
+	}
+	return 0;
+}
+
+int add_tcp_restore_rule(const char *pair, bool preserve)
+{
+	char *copy, *peer;
+	struct tcp_restore_rule *rule;
+
+	copy = xstrdup(pair);
+	if (!copy)
+		return -1;
+	rule = xzalloc(sizeof(*rule));
+	if (!rule) {
+		xfree(copy);
+		return -1;
+	}
+	peer = strchr(copy, ',');
+	if (peer)
+		*peer++ = 0;
+	if (!peer || parse_endpoint(copy, &rule->ends[0]) || parse_endpoint(peer, &rule->ends[1])) {
+		pr_err("Invalid TCP endpoint pair '%s'\n", pair);
+		xfree(rule);
+		xfree(copy);
+		return -1;
+	}
+	xfree(copy);
+	rule->preserve = preserve;
+	list_add_tail(&rule->node, &opts.tcp_restore_rules);
+	return 0;
+}
+
+void free_tcp_restore_rules(void)
+{
+	struct tcp_restore_rule *rule, *next;
+
+	if (!opts.tcp_restore_rules.next)
+		return;
+	list_for_each_entry_safe(rule, next, &opts.tcp_restore_rules, node) {
+		list_del(&rule->node);
+		xfree(rule);
+	}
+}
+
+int validate_tcp_restore_rules(void)
+{
+	struct tcp_restore_rule *rule;
+
+	list_for_each_entry(rule, &opts.tcp_restore_rules, node) {
+		if (opts.mode != CR_RESTORE || opts.tcp_close == opts.tcp_established_ok ||
+		    rule->preserve != !!opts.tcp_close) {
+			pr_err("On restore use --tcp-preserve-between with --tcp-close or --tcp-close-between with --tcp-established\n");
+			return -1;
+		}
+	}
+	return 0;
+}
+
+static bool endpoint_matches(const struct tcp_endpoint *end, const struct in6_addr *addr, unsigned int port)
+{
+	return IN6_ARE_ADDR_EQUAL(&end->addr, addr) && (!end->port || end->port == port);
+}
+
+/* Compare saved addresses before UPDATE_INETSK can translate them. */
+static bool disconnect_tcp(const InetSkEntry *ie)
+{
+	struct in6_addr src, dst;
+	struct tcp_restore_rule *rule;
+
+	if (list_empty(&opts.tcp_restore_rules) || ie->state != TCP_ESTABLISHED)
+		return opts.tcp_close;
+	if (ie->family == AF_INET) {
+		map_v4(&src, ie->src_addr);
+		map_v4(&dst, ie->dst_addr);
+	} else {
+		memcpy(&src, ie->src_addr, sizeof(src));
+		memcpy(&dst, ie->dst_addr, sizeof(dst));
+	}
+	list_for_each_entry(rule, &opts.tcp_restore_rules, node) {
+		if ((endpoint_matches(&rule->ends[0], &src, ie->src_port) &&
+		     endpoint_matches(&rule->ends[1], &dst, ie->dst_port)) ||
+		    (endpoint_matches(&rule->ends[1], &src, ie->src_port) &&
+		     endpoint_matches(&rule->ends[0], &dst, ie->dst_port)))
+			return !rule->preserve;
+	}
+	return opts.tcp_close;
+}
+
+static int inet_validate_address(InetSkEntry *ie);
+
 static int collect_one_inetsk(void *o, ProtobufCMessage *base, struct cr_img *i)
 {
 	struct inet_sk_info *ii = o;
 	int ret;
 
 	ii->ie = pb_msg(base, InetSkEntry);
+	if (inet_validate_address(ii->ie))
+		return -1;
+	if (tcp_connection(ii->ie)) {
+		size_t len = ii->ie->family == AF_INET ? sizeof(struct in_addr) : sizeof(struct in6_addr);
+
+		ii->disconnect = disconnect_tcp(ii->ie);
+		memcpy(ii->locked_src, ii->ie->src_addr, len);
+		memcpy(ii->locked_dst, ii->ie->dst_addr, len);
+	}
 
 	ret = run_plugins(UPDATE_INETSK, ii->ie->family, ii->ie->state, ii->ie->src_addr, ii->ie->dst_addr);
 	if (ret < 0 && ret != -ENOTSUP)
@@ -815,7 +965,7 @@ static int post_open_inet_sk(struct file_desc *d, int sk)
 	 * TCP sockets are handled at the last moment
 	 * after unlocking connections.
 	 */
-	if (tcp_connection(ii->ie)) {
+	if (tcp_connection(ii->ie) && !ii->disconnect) {
 		pr_debug("Schedule %d socket for repair off\n", sk);
 		BUG_ON(ii->sk_fd != -1);
 		ii->sk_fd = sk;
@@ -929,9 +1079,6 @@ static int open_inet_sk(struct file_desc *d, int *new_fd)
 		pr_err("Unsupported socket type: %d\n", ie->type);
 		return -1;
 	}
-
-	if (inet_validate_address(ie))
-		return -1;
 
 	if (set_netns(ie->ns_id))
 		return -1;

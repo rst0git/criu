@@ -107,6 +107,11 @@ int check_img_inventory(bool restore)
 		goto out_err;
 	}
 
+	if (restore && he->tcp_close && !list_empty(&opts.tcp_restore_rules)) {
+		pr_err("Cannot selectively restore TCP streams omitted by --tcp-close at dump\n");
+		goto out_err;
+	}
+
 	if (restore && he->tcp_close && !opts.tcp_close) {
 		pr_err("Need to set the --tcp-close options.\n");
 		goto out_err;
@@ -118,6 +123,7 @@ int check_img_inventory(bool restore)
 	}
 
 	if (restore) {
+		opts.tcp_closed_at_dump = he->tcp_close;
 		if (!he->has_network_lock_method) {
 			/*
 			 * Image files were generated with an older version of CRIU

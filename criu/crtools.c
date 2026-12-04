@@ -435,6 +435,8 @@ usage:
 	       "     --" SK_INFLIGHT_PARAM "   skip (ignore) in-flight TCP connections\n"
 	       "     --" SK_CLOSE_PARAM "        don't dump the state of, or block, established tcp\n"
 	       "                        connections, and restore them in closed state.\n"
+	       "     --" SK_PRESERVE_BETWEEN " A,B   with --tcp-close, keep TCP connections between A and B\n"
+	       "     --" SK_CLOSE_BETWEEN " A,B      with --tcp-established, disconnect TCP connections between A and B\n"
 	       "  -r|--root PATH        change the root filesystem (when run in mount namespace)\n"
 	       "  --evasive-devices     use any path to a device file if the original one\n"
 	       "                        is inaccessible\n"

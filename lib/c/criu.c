@@ -123,6 +123,13 @@ void criu_local_free_opts(criu_opts *opts)
 	if (!opts->rpc)
 		return;
 
+	for (i = 0; i < opts->rpc->n_tcp_preserve_between; i++)
+		free(opts->rpc->tcp_preserve_between[i]);
+	free(opts->rpc->tcp_preserve_between);
+	for (i = 0; i < opts->rpc->n_tcp_close_between; i++)
+		free(opts->rpc->tcp_close_between[i]);
+	free(opts->rpc->tcp_close_between);
+
 	if (opts->rpc->exec_cmd) {
 		for (i = 0; i < opts->rpc->n_exec_cmd; i++) {
 			free(opts->rpc->exec_cmd[i]);
@@ -698,6 +705,36 @@ void criu_local_set_tcp_close(criu_opts *opts, bool tcp_close)
 {
 	opts->rpc->has_tcp_close = true;
 	opts->rpc->tcp_close = tcp_close;
+}
+
+int criu_local_add_tcp_restore_rule(criu_opts *opts, bool preserve, const char *pair)
+{
+	size_t *count;
+	char ***pairs, **next, *value;
+
+	if (!opts || !opts->rpc || !pair || !*pair)
+		return -EINVAL;
+	pairs = preserve ? &opts->rpc->tcp_preserve_between : &opts->rpc->tcp_close_between;
+	count = preserve ? &opts->rpc->n_tcp_preserve_between : &opts->rpc->n_tcp_close_between;
+	if (*count >= SIZE_MAX / sizeof(*next) - 1)
+		return -EOVERFLOW;
+	value = strdup(pair);
+	if (!value)
+		return -ENOMEM;
+	next = realloc(*pairs, (*count + 1) * sizeof(*next));
+	if (!next) {
+		free(value);
+		return -ENOMEM;
+	}
+	next[*count] = value;
+	*pairs = next;
+	(*count)++;
+	return 0;
+}
+
+int criu_add_tcp_restore_rule(bool preserve, const char *pair)
+{
+	return criu_local_add_tcp_restore_rule(global_opts, preserve, pair);
 }
 
 void criu_set_tcp_close(bool tcp_close)

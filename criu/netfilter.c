@@ -141,9 +141,9 @@ int iptables_unlock_connection_info(struct inet_sk_info *si)
 {
 	int ret = 0;
 
-	ret |= iptables_connection_switch_raw(si->ie->family, si->ie->src_addr, si->ie->src_port, si->ie->dst_addr,
+	ret |= iptables_connection_switch_raw(si->ie->family, si->locked_src, si->ie->src_port, si->locked_dst,
 					      si->ie->dst_port, true, false);
-	ret |= iptables_connection_switch_raw(si->ie->family, si->ie->dst_addr, si->ie->dst_port, si->ie->src_addr,
+	ret |= iptables_connection_switch_raw(si->ie->family, si->locked_dst, si->ie->dst_port, si->locked_src,
 					      si->ie->src_port, false, false);
 	/*
 	 * rollback nothing in case of any error,

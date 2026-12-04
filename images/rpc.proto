@@ -170,6 +170,8 @@ message criu_opts {
 	/* Plugin-owned namespaced options in PLUGIN.NAME[=VALUE] form. */
 	repeated string			plugin_options		= 77;
 	optional bool			stream			= 78;
+	repeated string			tcp_preserve_between	= 79;
+	repeated string			tcp_close_between	= 80;
 /*	optional bool			check_mounts		= 128;	*/
 }
 
@@ -219,6 +221,7 @@ message criu_features {
 	optional bool			pidfd_store	= 3;
 	/* Memory page compression support is available in this CRIU build. */
 	optional bool			mem_compression	= 4;
+	optional bool			tcp_restore_rules = 5;
 }
 
 /*

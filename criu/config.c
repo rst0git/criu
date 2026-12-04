@@ -429,11 +429,13 @@ static int pre_parse(int argc, char **argv, bool *usage_error, bool *no_default_
 int init_opts(void)
 {
 	cr_plugin_options_free();
+	free_tcp_restore_rules();
 	memset(&opts, 0, sizeof(opts));
 
 	/* Default options */
 	opts.final_state = TASK_DEAD;
 	INIT_LIST_HEAD(&opts.ext_mounts);
+	INIT_LIST_HEAD(&opts.tcp_restore_rules);
 	INIT_LIST_HEAD(&opts.inherit_fds);
 	INIT_LIST_HEAD(&opts.external);
 	INIT_LIST_HEAD(&opts.join_ns);
@@ -786,6 +788,8 @@ int parse_options(int argc, char **argv, bool *usage_error, bool *has_exec_cmd, 
 		{ "compress-block", required_argument, 0, 1103 },
 		{ "decompress-threads", required_argument, 0, 1104 },
 		{ "plugin-option", required_argument, 0, 1105 },
+		{ SK_PRESERVE_BETWEEN, required_argument, 0, 1106 },
+		{ SK_CLOSE_BETWEEN, required_argument, 0, 1107 },
 		{},
 	};
 
@@ -1175,6 +1179,11 @@ int parse_options(int argc, char **argv, bool *usage_error, bool *has_exec_cmd, 
 				return 1;
 			}
 			break;
+		case 1106:
+		case 1107:
+			if (add_tcp_restore_rule(optarg, opt == 1106))
+				goto bad_arg;
+			break;
 		case 1101:
 			if (parse_image_io_mode(&opts, optarg))
 				return 2;
@@ -1239,6 +1248,9 @@ int check_stream_conflicts(void)
 
 int check_options(void)
 {
+	if (validate_tcp_restore_rules())
+		return 1;
+
 	/*
 	 * --compress-acceleration (CLI) or compress_acceleration (RPC) on
 	 * their own imply block compression. Resolve that here rather
@@ -1315,7 +1327,7 @@ int check_options(void)
 		pr_info("Will dump/restore TCP connections\n");
 	if (opts.tcp_skip_in_flight)
 		pr_info("Will skip in-flight TCP connections\n");
-	if (opts.tcp_close)
+	if (opts.tcp_close && list_empty(&opts.tcp_restore_rules))
 		pr_info("Will drop all TCP connections on restore\n");
 	if (opts.link_remap_ok)
 		pr_info("Will allow link remaps on FS\n");
