@@ -16,6 +16,7 @@ This directory contains technical documentation detailing the internal implement
 ## Memory Management
 
 * [Memory Dumping and Restoring](memory-dumping-and-restoring.md): The primary algorithms for memory C/R.
+* [Memory page compression](memory-page-compression.md): How CRIU stores blocks in a pages image and reads them back on restore.
 * [Memory Changes Tracking](memory-changes-tracking.md): Using dirty bits (soft-dirty) for iterative migration.
 * [Pagemap Cache](pagemap-cache.md): Optimizing access to `/proc/pid/pagemap`.
 * [Copy-on-Write Memory](copy-on-write-memory.md): Handling shared and private COW mappings.

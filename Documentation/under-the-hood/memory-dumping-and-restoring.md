@@ -19,7 +19,7 @@ CRIU cannot efficiently read a process's private memory from the outside. Instea
 To transfer memory from the parasite to the CRIU dumper with minimal overhead, CRIU uses a zero-copy mechanism:
 1.  **Pipe Setup**: CRIU creates a pipe and sends one end to the parasite via a Unix domain socket.
 2.  **vmsplice**: The parasite uses the `vmsplice()` system call with the `SPLICE_F_GIFT` flag. This effectively "gifts" the memory pages to the kernel's pipe buffer without copying the data in userspace.
-3.  **Splice to Image**: The CRIU dumper then uses `splice()` to move the data from the pipe directly into the image file (`pages-$id.img`) or to a network socket (for the page server).
+3.  **Write the pages**: For uncompressed pages, the dumper can use `splice()` to move data directly from the pipe into the image file (`pages-$id.img`) or to a network socket (for the page server). With [memory page compression](memory-page-compression.md), the dumper reads the pipe so it can examine each block before writing it.
 
 ### 3. Page Deduplication and Skipping
 CRIU avoids dumping unnecessary data to save time and space:
