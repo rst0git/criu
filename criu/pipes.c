@@ -214,7 +214,7 @@ static int userns_reopen(void *_arg, int fd, pid_t pid)
 	char path[PSFDS];
 	int ret, flags = *(int *)_arg;
 
-	sprintf(path, "/proc/self/fd/%d", fd);
+	snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
 	ret = open(path, flags);
 	if (ret < 0)
 		pr_perror("Unable to reopen the pipe %s", path);
@@ -227,7 +227,7 @@ static int reopen_pipe(int fd, int flags)
 	int ret;
 	char path[PSFDS];
 
-	sprintf(path, "/proc/self/fd/%d", fd);
+	snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
 	ret = open(path, flags);
 	if (ret < 0) {
 		if (errno == EACCES) {
